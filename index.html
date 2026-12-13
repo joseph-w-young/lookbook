@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lookbook — Joseph W. Young</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #1a1a1a;
+      color: #f0f0f0;
+      height: 100vh;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* Left Table of Contents Sidebar */
+    #sidebar {
+      width: 260px;
+      background: #141414;
+      border-right: 1px solid #2c2c2c;
+      display: flex;
+      flex-direction: column;
+      transition: margin-left 0.25s ease;
+      z-index: 20;
+    }
+    #sidebar.collapsed { margin-left: -260px; }
+    .sidebar-header {
+      padding: 18px 20px;
+      font-weight: 600;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #ffffff;
+      border-bottom: 1px solid #2c2c2c;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .sidebar-header button {
+      border: none;
+      background: none;
+      color: #888;
+      cursor: pointer;
+      font-size: 16px;
+    }
+    .sidebar-header button:hover { color: #fff; }
+    #toc-list {
+      list-style: none;
+      overflow-y: auto;
+      padding: 10px 0;
+      flex: 1;
+    }
+    #toc-list li {
+      padding: 10px 20px;
+      font-size: 13px;
+      color: #aaa;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    #toc-list li:hover { background: #242424; color: #fff; }
+
+    /* Main Viewer Area */
+    #main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+    }
+    #loader {
+      position: absolute;
+      font-size: 14px;
+      letter-spacing: 0.05em;
+      color: #999;
+    }
+    #flipbook-wrapper {
+      transition: transform 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .page-canvas {
+      background: #fff;
+      box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+    }
+
+    /* Bottom Floating Toolbar */
+    #toolbar {
+      position: absolute;
+      bottom: 20px;
+      background: rgba(20, 20, 20, 0.92);
+      backdrop-filter: blur(8px);
+      border: 1px solid #333;
+      border-radius: 6px;
+      padding: 6px 14px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+      z-index: 30;
+    }
+    #toolbar button {
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-size: 15px;
+      color: #ccc;
+      padding: 4px 6px;
+      border-radius: 4px;
+    }
+    #toolbar button:hover { background: #2c2c2c; color: #fff; }
+    #page-indicator { font-size: 13px; color: #aaa; min-width: 55px; text-align: center; }
+
+    @media (max-width: 768px) {
+      #sidebar { position: absolute; height: 100%; }
+    }
+  </style>
+</head>
+<body>
+
+  <aside id="sidebar">
+    <div class="sidebar-header">
+      <span>Contents</span>
+      <button onclick="toggleSidebar()" title="Close Menu">✕</button>
+    </div>
+    <ul id="toc-list"></ul>
+  </aside>
+
+  <main id="main">
+    <div id="loader">Loading lookbook...</div>
+    <div id="flipbook-wrapper">
+      <div id="flipbook"></div>
+    </div>
+
+    <div id="toolbar">
+      <button onclick="toggleSidebar()" title="Table of Contents">☰</button>
+      <button onclick="pageFlip.flipPrev()" title="Previous Page">‹</button>
+      <span id="page-indicator">1 / -</span>
+      <button onclick="pageFlip.flipNext()" title="Next Page">›</button>
+      <button onclick="zoom(0.15)" title="Zoom In">+</button>
+      <button onclick="zoom(-0.15)" title="Zoom Out">−</button>
+      <button onclick="toggleFullscreen()" title="Fullscreen">⛶</button>
+    </div>
+  </main>
+
+  <script>
+    const PDF_URL = './lookbook.pdf';
+
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    let pageFlip = null;
+    let totalPages = 0;
+    let currentZoom = 1;
+
+    async function initLookbook() {
+      const pdf = await pdfjsLib.getDocument(PDF_URL).promise;
+      totalPages = pdf.numPages;
+      document.getElementById('page-indicator').textContent = `1 / ${totalPages}`;
+
+      const flipbookEl = document.getElementById('flipbook');
+      let pageWidth = 450;
+      let pageHeight = 600;
+
+      for (let num = 1; num <= totalPages; num++) {
+        const page = await pdf.getPage(num);
+        const viewport = page.getViewport({ scale: 1.5 });
+        if (num === 1) {
+          pageWidth = Math.round(viewport.width / 1.5);
+          pageHeight = Math.round(viewport.height / 1.5);
+        }
+
+        const pageDiv = document.createElement('div');
+        pageDiv.className = 'page-canvas';
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        canvas.style.width = '100%';
+        canvas.style.height = '100%';
+
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+        pageDiv.appendChild(canvas);
+        flipbookEl.appendChild(pageDiv);
+      }
+
+      document.getElementById('loader').style.display = 'none';
+
+      pageFlip = new St.PageFlip(flipbookEl, {
+        width: pageWidth,
+        height: pageHeight,
+        size: 'stretch',
+        minWidth: 280,
+        maxWidth: 700,
+        minHeight: 380,
+        maxHeight: 900,
+        showCover: true,
+        usePortrait: window.innerWidth < 768
+      });
+
+      pageFlip.loadFromHTML(document.querySelectorAll('.page-canvas'));
+      pageFlip.on('flip', (e) => {
+        document.getElementById('page-indicator').textContent = `${e.data + 1} / ${totalPages}`;
+      });
+
+      const outline = await pdf.getOutline();
+      const tocList = document.getElementById('toc-list');
+
+      if (outline && outline.length > 0) {
+        for (const item of outline) {
+          const li = document.createElement('li');
+          li.textContent = item.title;
+          li.onclick = async () => {
+            const dest = typeof item.dest === 'string' ? await pdf.getDestination(item.dest) : item.dest;
+            if (dest) {
+              const pageIdx = await pdf.getPageIndex(dest[0]);
+              pageFlip.flip(pageIdx);
+            }
+          };
+          tocList.appendChild(li);
+        }
+      } else {
+        for (let i = 1; i <= totalPages; i++) {
+          const li = document.createElement('li');
+          li.textContent = `Page ${i}`;
+          li.onclick = () => pageFlip.flip(i - 1);
+          tocList.appendChild(li);
+        }
+      }
+    }
+
+    function toggleSidebar() {
+      document.getElementById('sidebar').classList.toggle('collapsed');
+    }
+
+    function zoom(delta) {
+      currentZoom = Math.min(Math.max(0.7, currentZoom + delta), 1.8);
+      document.getElementById('flipbook-wrapper').style.transform = `scale(${currentZoom})`;
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen();
+      } else {
+        document.exitFullscreen();
+      }
+    }
+
+    initLookbook();
+  </script>
+</body>
+</html>
